@@ -1,0 +1,5 @@
+{
+  "name": "Gemini Image Co-Creator",
+  "description": "An intuitive web application that leverages the Gemini 'nano-banana' model to edit and transform images. Users can upload an image, provide a text prompt with instructions, and generate a new, creatively altered image.",
+  "requestFramePermissions": []
+}

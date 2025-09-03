@@ -1,0 +1,15 @@
+{
+  "name": "gemini-image-cocreator",
+  "version": "1.0.0",
+  "description": "An intuitive web application that leverages the Gemini model to edit and transform images.",
+  "main": "server.js",
+  "type": "module",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "@google/genai": "^1.16.0",
+    "dotenv": "^17.2.2",
+    "express": "^4.19.2"
+  }
+}
