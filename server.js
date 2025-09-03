@@ -86,71 +86,131 @@ app.post('/api/edit-images', async (req, res) => {
   }
 
   try {
-    const results = [];
+    // Validate all images first
+    const validImages = [];
+    const errors = [];
     
-    // Process each image separately
     for (let i = 0; i < images.length; i++) {
       const image = images[i];
       if (!image.base64 || !image.mimeType) {
         console.error(`Image ${i} missing base64 or mimeType`);
-        results.push({
+        errors.push({
           error: `Image ${i + 1} is missing required data`,
           fileName: image.fileName || `image_${i + 1}`
         });
-        continue;
+      } else {
+        validImages.push(image);
       }
+    }
+
+    if (validImages.length === 0) {
+      return res.status(400).json({ 
+        message: 'No valid images provided',
+        errors 
+      });
+    }
+
+    // Process images in batches of up to 3 (Gemini works best with up to 3 images)
+    const BATCH_SIZE = 3;
+    const results = [];
+    
+    console.log(`Processing ${validImages.length} images in batches of ${BATCH_SIZE}`);
+    
+    for (let i = 0; i < validImages.length; i += BATCH_SIZE) {
+      const batch = validImages.slice(i, i + BATCH_SIZE);
+      console.log(`Processing batch ${Math.floor(i / BATCH_SIZE) + 1}: ${batch.length} images (${batch.map(img => img.fileName || `image_${i + batch.indexOf(img) + 1}`).join(', ')})`);
+      
+      // Build content parts for this batch
+      const contentParts = [];
+      
+      batch.forEach((image) => {
+        contentParts.push({ 
+          inlineData: { 
+            data: image.base64, 
+            mimeType: image.mimeType 
+          } 
+        });
+      });
+      
+      // Add prompt for this batch
+      const batchPrompt = batch.length === 1 
+        ? `${prompt}\n\nPlease generate exactly 1 edited image corresponding to the input image provided.`
+        : `${prompt}\n\nPlease generate exactly ${batch.length} edited images - one corresponding to each of the ${batch.length} input images provided.`;
+      contentParts.push({ text: batchPrompt });
 
       try {
+        // Make API call for this batch
         const response = await ai.models.generateContent({
           model: 'gemini-2.5-flash-image-preview',
           contents: {
-            parts: [
-              { inlineData: { data: image.base64, mimeType: image.mimeType } },
-              { text: prompt },
-            ],
+            parts: contentParts,
           },
           config: {
             responseModalities: [Modality.IMAGE, Modality.TEXT],
           },
         });
 
-        let resultImage = null;
+        // Process the batch response
         let resultText = "";
-
+        let batchImageIndex = 0;
+        
         if (response.candidates && response.candidates[0].content.parts) {
-          for (const part of response.candidates[0].content.parts) {
+          const responseParts = response.candidates[0].content.parts;
+          const imagePartsCount = responseParts.filter(part => part.inlineData).length;
+          console.log(`Batch returned ${imagePartsCount} images (expected ${batch.length})`);
+          
+          for (const part of responseParts) {
             if (part.text) {
               resultText += part.text + "\n";
             } else if (part.inlineData) {
-              resultImage = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+              const resultImage = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
+              const originalImage = batch[batchImageIndex] || {};
+              
+              results.push({
+                image: resultImage,
+                text: resultText.trim(),
+                fileName: originalImage.fileName || `image_${i + batchImageIndex + 1}`
+              });
+              
+              batchImageIndex++;
+              resultText = "";
             }
           }
-        }
-
-        if (!resultImage) {
-          const safetyInfo = response.candidates?.[0]?.finishReason;
-          results.push({
-            error: `API did not return an image for ${image.fileName || `image ${i + 1}`}. Reason: ${safetyInfo || 'Unknown'}`,
-            fileName: image.fileName || `image_${i + 1}`
-          });
+          
+          // Handle missing results from this batch
+          while (batchImageIndex < batch.length) {
+            const originalImage = batch[batchImageIndex] || {};
+            results.push({
+              error: `No result image generated for ${originalImage.fileName || `image_${i + batchImageIndex + 1}`}`,
+              fileName: originalImage.fileName || `image_${i + batchImageIndex + 1}`
+            });
+            batchImageIndex++;
+          }
         } else {
-          results.push({
-            image: resultImage,
-            text: resultText.trim(),
-            fileName: image.fileName || `image_${i + 1}`
+          // No results from API for this batch
+          const safetyInfo = response.candidates?.[0]?.finishReason;
+          batch.forEach((image, index) => {
+            results.push({
+              error: `API did not return images. Reason: ${safetyInfo || 'Unknown'}`,
+              fileName: image.fileName || `image_${i + index + 1}`
+            });
           });
         }
-
-      } catch (imageError) {
-        console.error(`Error processing image ${i}:`, imageError);
-        results.push({
-          error: `Failed to process ${image.fileName || `image ${i + 1}`}: ${imageError.message}`,
-          fileName: image.fileName || `image_${i + 1}`
+      } catch (batchError) {
+        console.error(`Error processing batch ${Math.floor(i / BATCH_SIZE) + 1}:`, batchError);
+        // Add error results for this batch
+        batch.forEach((image, index) => {
+          results.push({
+            error: `Failed to process image: ${batchError.message}`,
+            fileName: image.fileName || `image_${i + index + 1}`
+          });
         });
       }
     }
 
-    res.json({ results });
+    // Include any validation errors
+    const allResults = [...results, ...errors];
+    res.json({ results: allResults });
 
   } catch (error) {
     console.error("Error calling Gemini API for multiple images:", error);
