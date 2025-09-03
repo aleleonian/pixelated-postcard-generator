@@ -1,7 +1,4 @@
-import { UploadedImage } from '../types.ts';
-
-// Add type annotations for the file parameter and the Promise return value
-export const fileToBase64 = (file: File): Promise<UploadedImage> => {
+export const fileToBase64 = (file) => {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.readAsDataURL(file);

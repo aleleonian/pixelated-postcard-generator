@@ -1,11 +1,28 @@
+// Type definitions as JSDoc comments for documentation
 
-export interface UploadedImage {
-  base64: string;
-  mimeType: string;
-  previewUrl: string;
-}
+/**
+ * @typedef {Object} UploadedImage
+ * @property {string} base64
+ * @property {string} mimeType
+ * @property {string} previewUrl
+ * @property {string} fileName
+ */
 
-export interface EditedImageResult {
-  image: string; // base64 data URL
-  text: string;
-}
+/**
+ * @typedef {Object} EditedImageResult
+ * @property {string} image - base64 data URL
+ * @property {string} text
+ * @property {string} [fileName] - original file name
+ */
+
+/**
+ * @typedef {Object} BatchEditRequest
+ * @property {string} prompt
+ * @property {UploadedImage[]} images
+ */
+
+/**
+ * @typedef {Object} BatchEditResponse
+ * @property {EditedImageResult[]} results
+ * @property {string} [error]
+ */
